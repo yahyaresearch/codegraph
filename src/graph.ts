@@ -55,11 +55,26 @@ export function inferLayerTag(filePath: string): string {
   if (normalized.includes('/types') || normalized.endsWith('types.ts')) {
     return 'types';
   }
-  if (normalized.includes('/tests/') || normalized.endsWith('.test.ts')) {
+  if (normalized.includes('/tests/') || normalized.startsWith('tests/') || normalized.endsWith('.test.ts')) {
     return 'tests';
   }
   if (normalized.includes('/api/') || normalized.includes('/routes/')) {
     return 'api';
+  }
+  if (normalized.includes('/pipeline/') || normalized.endsWith('parser.ts') || normalized.endsWith('scanner.ts')) {
+    return 'pipeline';
+  }
+  if (normalized.includes('/rules/')) {
+    return 'rules';
+  }
+  if (normalized.includes('/query/')) {
+    return 'query';
+  }
+  if (normalized.includes('/cli/')) {
+    return 'cli';
+  }
+  if (normalized.includes('/web/') || normalized.startsWith('viewer/')) {
+    return 'web';
   }
   return 'domain';
 }
