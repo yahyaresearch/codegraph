@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CodeGraph Observatory — Static Compiler &amp; Architecture Inspector</title>
+    <link rel="stylesheet" href="/viewer.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-group">
+          <button id="mobileNavBtn" class="icon-btn mobile-only" type="button" aria-label="Toggle navigation">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round"/></svg>
+          </button>
+          <div class="brand-emblem" aria-hidden="true">CG</div>
+          <div>
+            <div class="brand-title">CodeGraph Observatory</div>
+            <div class="brand-subtitle" id="healthSubtitle">Connecting to local analyzer...</div>
+          </div>
+        </div>
+        <div class="topbar-controls">
+          <label class="select-wrap" for="runSelector">
+            <span class="field-label">Snapshot</span>
+            <select id="runSelector" class="select-input"></select>
+          </label>
+          <button id="btnSelfScan" class="btn btn-secondary" type="button">Scan Workspace</button>
+          <button id="btnDownloadSarif" class="btn btn-primary" type="button">Export SARIF</button>
+        </div>
+      </header>
+
+      <div class="workspace-frame">
+        <aside id="sidebarNav" class="sidebar">
+          <nav class="nav-list" aria-label="Observatory Views">
+            <button class="nav-item active" data-view="overview" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>Overview &amp; Graph</span>
+            </button>
+            <button class="nav-item" data-view="inspector" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Violations &amp; Symbols</span>
+            </button>
+            <button class="nav-item" data-view="impact" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83" stroke-linecap="round"/></svg>
+              <span>Blast Radius</span>
+            </button>
+            <button class="nav-item" data-view="inline" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l-4 3 4 3m8-6l4 3-4 3m-5 2l2-10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Inline Sandbox</span>
+            </button>
+            <button class="nav-item" data-view="diff" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12m12-6v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm12-12a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" stroke-linecap="round"/></svg>
+              <span>Snapshot Diff</span>
+            </button>
+            <button class="nav-item" data-view="crud" type="button">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke-linecap="round"/><circle cx="18" cy="17" r="2"/></svg>
+              <span>Manage Entities</span>
+            </button>
+          </nav>
+
+          <section class="sidebar-panel">
+            <h2 class="panel-heading">Active Snapshot</h2>
+            <dl class="meta-list" id="activeRunMeta">
+              <div><dt>Project</dt><dd id="metaProject">—</dd></div>
+              <div><dt>Commit</dt><dd id="metaCommit">—</dd></div>
+              <div><dt>Branch</dt><dd id="metaBranch">—</dd></div>
+              <div><dt>Created</dt><dd id="metaCreated">—</dd></div>
+            </dl>
+          </section>
+
+          <section class="sidebar-panel">
+            <h2 class="panel-heading">Top Risk Hotspots</h2>
+            <ul id="hotspotList" class="hotspot-list"></ul>
+          </section>
+        </aside>
+
+        <main class="main-content">
+          <section id="view-overview" class="view-panel active">
+            <div class="kpi-grid">
+              <article class="kpi-card"><div class="kpi-label">Modules Analyzed</div><div class="kpi-value" id="kpiFiles">0</div><div class="kpi-meta" id="kpiOrphans">0 orphans</div></article>
+              <article class="kpi-card"><div class="kpi-label">Logical LOC</div><div class="kpi-value" id="kpiLoc">0</div><div class="kpi-meta" id="kpiComments">0 comment lines</div></article>
+              <article class="kpi-card"><div class="kpi-label">Avg Maintainability</div><div class="kpi-value mint-text" id="kpiMi">100</div><div class="kpi-meta" id="kpiComplexity">Avg CC: 0</div></article>
+              <article class="kpi-card"><div class="kpi-label">Cycles / Violations</div><div class="kpi-value" id="kpiIssues">0 / 0</div><div class="kpi-meta" id="kpiSarifStatus">SARIF v2.1.0 ready</div></article>
+            </div>
+
+            <div class="graph-workbench">
+              <div class="card graph-card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Directed Dependency Graph</h2>
+                    <p class="card-sub">Click any node to inspect callers, callees, Halstead metrics, and symbols</p>
+                  </div>
+                  <div class="graph-toolbar">
+                    <label class="toggle-chip"><input type="checkbox" id="toggleTypeEdges" checked /><span>TYPE_ONLY edges</span></label>
+                    <select id="layerFilterSelect" class="select-input compact"><option value="all">All Layers</option></select>
+                    <div class="zoom-group">
+                      <button id="btnZoomOut" class="btn btn-ghost compact" type="button">-</button>
+                      <button id="btnZoomReset" class="btn btn-ghost compact" type="button">Reset</button>
+                      <button id="btnZoomIn" class="btn btn-ghost compact" type="button">+</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="graph-legend">
+                  <span class="legend-item"><i class="swatch static"></i>STATIC / DYNAMIC</span>
+                  <span class="legend-item"><i class="swatch type-only"></i>TYPE_ONLY</span>
+                  <span class="legend-item"><i class="swatch cycle"></i>Tarjan SCC Cycle</span>
+                  <span class="legend-item"><i class="swatch selected"></i>Selected Module</span>
+                </div>
+                <div id="dependencyGraphHost" class="svg-host"></div>
+              </div>
+
+              <aside class="card node-drawer">
+                <div class="card-header"><h2 class="card-title">Module Inspector</h2><span class="badge" id="selectedNodeLayer">none</span></div>
+                <div id="nodeInspectorBody" class="inspector-body"><p class="muted">Select a module node in the graph to inspect details.</p></div>
+              </aside>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div><h2 class="card-title">Kahn Topological Build Waves</h2><p class="card-sub" id="buildOrderSummary">Deterministic bottom-up compilation waves</p></div></div>
+              <div id="buildWavesContainer" class="waves-grid"></div>
+            </div>
+          </section>
+
+          <section id="view-inspector" class="view-panel">
+            <div class="split-grid">
+              <div class="card">
+                <div class="card-header">
+                  <div><h2 class="card-title">Tarjan SCC Cycles &amp; Rule Violations</h2><p class="card-sub">Architectural boundary checks and complexity budgets</p></div>
+                  <div class="filter-pills" id="severityFilterGroup">
+                    <button class="pill active" data-severity="ALL" type="button">All</button>
+                    <button class="pill" data-severity="ERROR" type="button">Errors</button>
+                    <button class="pill" data-severity="WARN" type="button">Warnings</button>
+                  </div>
+                </div>
+                <div id="cyclesBannerList" class="cycles-stack"></div>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead><tr><th>Severity</th><th>Rule ID</th><th>Source</th><th>Target</th><th>Message</th></tr></thead>
+                    <tbody id="violationsTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div><h2 class="card-title">SARIF v2.1.0 Preview</h2><p class="card-sub">GitHub Code Scanning compatible report</p></div>
+                  <button id="btnLoadSarifPreview" class="btn btn-secondary compact" type="button">Refresh SARIF</button>
+                </div>
+                <pre id="sarifPreviewCode" class="code-preview">Select a run or click Refresh SARIF...</pre>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div><h2 class="card-title">Halstead Complexity &amp; Symbol Index</h2><p class="card-sub">Maintainability Index and extracted AST symbols</p></div>
+                <input id="symbolSearchInput" class="text-input compact" type="search" placeholder="Filter by file or symbol..." />
+              </div>
+              <div class="split-grid">
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead><tr><th>Module</th><th>LOC</th><th>CC</th><th>Volume</th><th>MI</th><th>Grade</th></tr></thead>
+                    <tbody id="halsteadTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead><tr><th>Kind</th><th>Symbol</th><th>File : Line</th><th>Params</th><th>JSDoc</th></tr></thead>
+                    <tbody id="symbolsTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="view-impact" class="view-panel">
+            <div class="split-grid impact-layout">
+              <div class="card">
+                <div class="card-header"><div><h2 class="card-title">Blast Radius Simulator</h2><p class="card-sub">Select modified files for Reverse-BFS analysis</p></div></div>
+                <div class="impact-controls">
+                  <label class="toggle-chip"><input type="checkbox" id="impactIncludeTypeOnly" /><span>Propagate through TYPE_ONLY edges</span></label>
+                  <button id="btnRunImpact" class="btn btn-primary" type="button">Simulate Blast Radius</button>
+                </div>
+                <div id="impactSeedList" class="seed-checklist"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header"><div><h2 class="card-title">Propagation Graph &amp; Affected Tests</h2><p class="card-sub" id="impactSummaryText">Select modules and run simulation</p></div></div>
+                <div class="kpi-grid compact-kpis">
+                  <article class="kpi-card"><div class="kpi-label">Direct Callers</div><div class="kpi-value" id="impactDirectCount">0</div></article>
+                  <article class="kpi-card"><div class="kpi-label">Transitive Callers</div><div class="kpi-value" id="impactTransitiveCount">0</div></article>
+                  <article class="kpi-card"><div class="kpi-label">Impacted Tests</div><div class="kpi-value mint-text" id="impactTestsCount">0</div></article>
+                  <article class="kpi-card"><div class="kpi-label">Blast Score</div><div class="kpi-value" id="impactScoreVal">0</div></article>
+                </div>
+                <div id="impactGraphHost" class="svg-host compact-svg"></div>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead><tr><th>Depth</th><th>Impacted Module</th><th>Edge</th><th>Shortest Chain</th></tr></thead>
+                    <tbody id="impactTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="view-inline" class="view-panel">
+            <div class="card">
+              <div class="card-header">
+                <div><h2 class="card-title">Inline Multi-Stage Compiler Sandbox</h2><p class="card-sub">Edit virtual TypeScript files and run the 6-stage pipeline live</p></div>
+                <div class="inline-actions">
+                  <select id="inlinePresetSelect" class="select-input compact">
+                    <option value="cycle">Preset: Circular Boundary Bug</option>
+                    <option value="clean">Preset: Clean Layered DAG</option>
+                    <option value="duplicate">Preset: Duplicate Shingle &amp; Complexity</option>
+                  </select>
+                  <button id="btnAddInlineFile" class="btn btn-secondary compact" type="button">+ File</button>
+                  <button id="btnRunInlineScan" class="btn btn-primary" type="button">Analyze Inline</button>
+                </div>
+              </div>
+              <div class="inline-grid">
+                <div class="editor-column">
+                  <div id="inlineFileTabs" class="file-tabs"></div>
+                  <textarea id="inlineCodeEditor" class="code-editor" spellcheck="false" aria-label="Inline source editor"></textarea>
+                </div>
+                <div class="inline-results-column">
+                  <div id="inlineStagesBar" class="stages-list"></div>
+                  <div id="inlineSummaryCards" class="inline-metrics-strip"></div>
+                  <div id="inlineGraphHost" class="svg-host compact-svg"></div>
+                  <div id="inlineFindingsList" class="findings-stack"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="view-diff" class="view-panel">
+            <div class="card">
+              <div class="card-header">
+                <div><h2 class="card-title">Commit Snapshot Diff Comparator</h2><p class="card-sub">Compare LOC growth, complexity drift, and cycle regressions</p></div>
+                <div class="diff-controls">
+                  <label class="select-wrap"><span class="field-label">Base</span><select id="diffBaseSelect" class="select-input compact"></select></label>
+                  <label class="select-wrap"><span class="field-label">Head</span><select id="diffHeadSelect" class="select-input compact"></select></label>
+                  <button id="btnCompareDiff" class="btn btn-primary" type="button">Compare</button>
+                </div>
+              </div>
+              <div class="kpi-grid">
+                <article class="kpi-card"><div class="kpi-label">LOC Delta</div><div class="kpi-value" id="diffLocDelta">0</div></article>
+                <article class="kpi-card"><div class="kpi-label">Complexity Delta</div><div class="kpi-value" id="diffComplexityDelta">0</div></article>
+                <article class="kpi-card"><div class="kpi-label">New Cycles</div><div class="kpi-value coral-text" id="diffNewCycles">0</div></article>
+                <article class="kpi-card"><div class="kpi-label">Resolved Cycles</div><div class="kpi-value mint-text" id="diffResolvedCycles">0</div></article>
+              </div>
+              <div id="diffDetailsBody" class="diff-details"></div>
+            </div>
+          </section>
+          <section id="view-crud" class="view-panel">
+            <div id="crudMount"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div id="toastBanner" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/crud_views.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
