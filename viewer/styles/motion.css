@@ -1,0 +1,128 @@
+/* Motion & keyframes — strictly honoring prefers-reduced-motion */
+@keyframes cg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes cg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cg-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cg-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cg-slide-left {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes cg-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cg-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes cg-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cg-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+@keyframes cg-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(6px, -8px); }
+}
+
+@keyframes cg-drift-alt {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-7px, 6px); }
+}
+
+.anim-route {
+  animation: cg-fade-up 240ms var(--ease);
+}
+
+.anim-stagger > * {
+  opacity: 0;
+  animation: cg-fade-up 320ms var(--ease) forwards;
+}
+
+.anim-stagger > *:nth-child(1) { animation-delay: 20ms; }
+.anim-stagger > *:nth-child(2) { animation-delay: 60ms; }
+.anim-stagger > *:nth-child(3) { animation-delay: 100ms; }
+.anim-stagger > *:nth-child(4) { animation-delay: 140ms; }
+.anim-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.anim-stagger > *:nth-child(6) { animation-delay: 220ms; }
+
+.graph-node-drift {
+  animation: cg-drift 6.5s ease-in-out infinite;
+}
+
+.graph-node-drift-alt {
+  animation: cg-drift-alt 7.8s ease-in-out infinite;
+}
+
+.graph-node-pulse {
+  animation: cg-pulse 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .anim-stagger > * {
+    opacity: 1 !important;
+  }
+  .boot-logo path,
+  .boot-logo circle,
+  .boot-logo line {
+    stroke-dashoffset: 0 !important;
+  }
+  .boot-brand {
+    opacity: 1 !important;
+  }
+}
+

@@ -1,0 +1,96 @@
+/* Dark theme using deep purple surfaces */
+[data-theme="dark"] {
+  --ink: #f5f3ff;
+  --muted: #b8afd1;
+  --white: #140b29;
+  --surface: #1b1035;
+  --surface-alt: #211440;
+  --surface-sunk: #110824;
+
+  --border: #2f1f56;
+  --border-strong: #412d73;
+  --ring: rgba(167, 139, 250, 0.35);
+
+  --lavender-50: #221542;
+  --lavender-100: #2b1a52;
+  --lavender-200: #3a246b;
+
+  --success-bg: rgba(21, 128, 61, 0.18);
+  --success-border: rgba(34, 197, 94, 0.35);
+  --warning-bg: rgba(180, 83, 9, 0.18);
+  --warning-border: rgba(245, 158, 11, 0.35);
+  --danger-bg: rgba(185, 28, 28, 0.18);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --info-bg: rgba(29, 78, 216, 0.2);
+  --info-border: rgba(96, 165, 250, 0.35);
+}
+
+[data-theme="dark"] body {
+  background-color: #0e0720;
+  background-image:
+    radial-gradient(640px 480px at 0% 0%, rgba(76, 29, 149, 0.35), transparent 65%),
+    radial-gradient(620px 460px at 100% 0%, rgba(91, 33, 182, 0.26), transparent 62%),
+    radial-gradient(rgba(167, 139, 250, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+[data-theme="dark"] .topbar {
+  background: rgba(20, 11, 41, 0.84);
+}
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .table-wrap,
+[data-theme="dark"] .modal-panel,
+[data-theme="dark"] .drawer-panel,
+[data-theme="dark"] .dropdown-menu,
+[data-theme="dark"] .toast,
+[data-theme="dark"] .auth-card,
+[data-theme="dark"] .auth-form-pane,
+[data-theme="dark"] .job-progress-card {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .input,
+[data-theme="dark"] .select,
+[data-theme="dark"] .textarea,
+[data-theme="dark"] .btn {
+  background: var(--surface-alt);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+[data-theme="dark"] .btn-primary {
+  background: var(--grad-primary);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .btn-hero {
+  background: #ffffff;
+  color: #2e1065;
+}
+
+[data-theme="dark"] .table th {
+  background: var(--surface-sunk);
+  color: var(--muted);
+}
+
+[data-theme="dark"] .job-ring-pct {
+  color: #ede9fe;
+}
+
+[data-theme="dark"] .skeleton {
+  background: linear-gradient(90deg, #211440 25%, #2f1d59 50%, #211440 75%);
+  background-size: 200% 100%;
+}
+
+[data-theme="dark"] .boot-splash {
+  background: #0e0720;
+}
+
+[data-theme="dark"] .boot-brand {
+  color: #f5f3ff;
+}
+

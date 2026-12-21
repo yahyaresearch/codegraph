@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { CodeGraphAnalyzer } from '../graph.ts';
+import type { JobRunner } from '../jobs/job_runner.ts';
 import { buildProjectHealthSummary } from '../metrics.ts';
 import { HealthGraderService, type HealthGradeInput } from '../query/health_grader.ts';
 import {
@@ -12,7 +13,7 @@ import {
   RepoConnectorService,
   validateLocalDirectory,
 } from '../query/repo_connector.ts';
-import { collectWorkspaceSourceFiles } from '../scanner.ts';
+import { collectWorkspaceSourceFiles, type ScanProgressInfo } from '../scanner.ts';
 import type { SnapshotStorage } from '../storage.ts';
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
@@ -38,22 +39,62 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
-function analyzeDirectoryToHealthInput(targetDir: string): HealthGradeInput {
-  const analyzer = new CodeGraphAnalyzer();
-  const files = collectWorkspaceSourceFiles(targetDir);
-  const analysis = analyzer.analyzeFiles(files, targetDir);
+function loadIgnoredDirsFromSettings(storage: SnapshotStorage): Set<string> | undefined {
+  try {
+    const rows = storage.db
+      .prepare('SELECT pattern FROM ignore_rules WHERE enabled = 1 AND category = ?')
+      .all('directory') as Array<{ pattern?: string }>;
+    const set = new Set<string>();
+    for (const r of rows) {
+      if (r.pattern) set.add(r.pattern.trim());
+    }
+    return set.size > 0 ? set : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function analyzeDirectoryToHealthInput(
+  targetDir: string,
+  storage: SnapshotStorage,
+  runId: string,
+  options?: {
+    projectName?: string;
+    onProgress?: (info: ScanProgressInfo) => void;
+    shouldCancel?: () => boolean;
+    onStage?: (stage: string, message: string) => void;
+  },
+): HealthGradeInput {
+  const analyzer = new CodeGraphAnalyzer(storage);
+  const ignoredDirs = loadIgnoredDirsFromSettings(storage);
+  const files = collectWorkspaceSourceFiles(targetDir, {
+    ignoredDirs,
+    onProgress: options?.onProgress,
+    shouldCancel: options?.shouldCancel,
+  });
+
+  if (options?.shouldCancel?.()) {
+    throw new Error('Scan cancelled by user.');
+  }
+  options?.onStage?.('analyzing', `Analyzing dependencies across ${Object.keys(files).length} files...`);
+
+  const analysis = analyzer.analyzeAndSave({
+    projectName: options?.projectName ?? 'easy-scan',
+    commitSha: runId,
+    branchName: 'main',
+    files,
+  });
   const summary = buildProjectHealthSummary(analysis);
 
-  const totalLines = files.reduce((acc, f) => {
-    try {
-      const content = fs.readFileSync(f, 'utf8');
-      return acc + content.split(/\r?\n/).length;
-    } catch {
-      return acc;
-    }
+  const totalLines = Object.values(files).reduce((acc, content) => {
+    return acc + content.split(/\r?\n/).length;
   }, 0);
 
-  const highRiskFiles = summary.hotspots
+  const hotspots = Array.isArray((summary as { hotspots?: unknown[] }).hotspots)
+    ? (summary as { hotspots: Array<{ path: string; riskScore: number; cyclomaticComplexity: number; fanIn: number; fanOut: number }> }).hotspots
+    : [];
+
+  const highRiskFiles = hotspots
     .filter((h) => h.riskScore >= 15 || h.cyclomaticComplexity >= 12)
     .slice(0, 6)
     .map((h) => ({
@@ -63,13 +104,13 @@ function analyzeDirectoryToHealthInput(targetDir: string): HealthGradeInput {
     }));
 
   return {
-    totalFiles: analysis.nodes.length,
+    totalFiles: Object.keys(files).length,
     totalLines,
     cycleCount: analysis.cycles.length,
-    unusedFiles: summary.orphanModules,
+    unusedFiles: summary.orphanModules ?? [],
     highRiskFiles,
     duplicateBlocks: [],
-    ruleViolations: analysis.violations.map((v) => ({
+    ruleViolations: (analysis.violations ?? []).map((v) => ({
       ruleName: v.ruleName ?? 'Architecture rule',
       message: v.message,
       filePath: v.from,
@@ -84,12 +125,14 @@ export async function handleEasyRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   storage: SnapshotStorage,
+  jobRunner?: JobRunner,
+  actorUserId?: string | null,
 ): Promise<boolean> {
   if (!pathname.startsWith('/api/easy/')) {
     return false;
   }
 
-  const db = storage.getDatabase();
+  const db = storage.db;
   const connector = new RepoConnectorService(db);
   const grader = new HealthGraderService(db);
 
@@ -153,8 +196,8 @@ export async function handleEasyRoutes(
       try {
         const cloned = await cloneGitHubRepoToTemp(parsed.cloneUrl, branch);
         cleanup = cloned.cleanup;
-        const healthInput = analyzeDirectoryToHealthInput(cloned.tempDir);
         const runId = `gh-${randomUUID().slice(0, 8)}`;
+        const healthInput = analyzeDirectoryToHealthInput(cloned.tempDir, storage, runId);
         const graded = grader.gradeAndPersist(runId, repo.id, healthInput);
         const updatedRepo = connector.getRepoById(repo.id);
         sendJson(res, 200, {
@@ -173,6 +216,66 @@ export async function handleEasyRoutes(
       return true;
     }
 
+    if (method === 'POST' && pathname === '/api/easy/scan-local-job') {
+      if (!jobRunner) {
+        sendJson(res, 503, { code: 'JOBS_UNAVAILABLE', message: 'Background job runner is not available.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const rawPath = typeof body.path === 'string' ? body.path : '';
+      const resolvedDir = validateLocalDirectory(rawPath);
+      const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : path.basename(resolvedDir);
+
+      const job = jobRunner.enqueue({
+        kind: 'scan-local',
+        title: `Scan ${name}`,
+        createdBy: actorUserId ?? null,
+        meta: { name, path: resolvedDir },
+        handler: async (ctx) => {
+          const repo = connector.registerRepo({
+            name,
+            sourceType: 'local',
+            localPath: resolvedDir,
+          });
+          connector.updateRepoStatus(repo.id, 'scanning');
+          const runId = `local-${randomUUID().slice(0, 8)}`;
+          try {
+            const healthInput = analyzeDirectoryToHealthInput(resolvedDir, storage, runId, {
+              projectName: name,
+              shouldCancel: () => ctx.isCancelled(),
+              onStage: (stage, message) => ctx.updateProgress({ stage, message }),
+              onProgress: (info) => {
+                ctx.updateProgress({
+                  stage: info.stage,
+                  itemsDone: info.itemsDone,
+                  itemsTotal: info.itemsTotal,
+                  message: info.stage === 'discovering'
+                    ? `Found ${info.itemsDone} source files...`
+                    : `Read ${info.itemsDone} of ${info.itemsTotal}: ${info.currentPath}`,
+                });
+              },
+            });
+            ctx.updateProgress({ stage: 'grading', message: 'Computing health score and action items...' });
+            const graded = grader.gradeAndPersist(runId, repo.id, healthInput);
+            return {
+              repoId: repo.id,
+              runId,
+              grade: graded.summary.grade,
+              score: graded.summary.score,
+              totalFiles: healthInput.totalFiles,
+              totalLines: healthInput.totalLines,
+            };
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            connector.updateRepoStatus(repo.id, 'error', msg);
+            throw err;
+          }
+        },
+      });
+      sendJson(res, 202, { job });
+      return true;
+    }
+
     if (method === 'POST' && pathname === '/api/easy/scan-local') {
       const body = await readJsonBody(req);
       const rawPath = typeof body.path === 'string' ? body.path : '';
@@ -187,8 +290,8 @@ export async function handleEasyRoutes(
 
       connector.updateRepoStatus(repo.id, 'scanning');
       try {
-        const healthInput = analyzeDirectoryToHealthInput(resolvedDir);
         const runId = `local-${randomUUID().slice(0, 8)}`;
+        const healthInput = analyzeDirectoryToHealthInput(resolvedDir, storage, runId);
         const graded = grader.gradeAndPersist(runId, repo.id, healthInput);
         const updatedRepo = connector.getRepoById(repo.id);
         sendJson(res, 200, {
@@ -218,8 +321,8 @@ export async function handleEasyRoutes(
       const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-paste-'));
       try {
         fs.writeFileSync(path.join(tempDir, safeFilename), code, 'utf8');
-        const healthInput = analyzeDirectoryToHealthInput(tempDir);
         const runId = `paste-${randomUUID().slice(0, 8)}`;
+        const healthInput = analyzeDirectoryToHealthInput(tempDir, storage, runId);
         const graded = grader.gradeAndPersist(runId, null, healthInput);
         sendJson(res, 200, {
           runId,

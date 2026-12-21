@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { runAllMigrations } from './storage/migration_runner.ts';
 import type {
   AnalysisRunRecord,
   CallKind,
@@ -36,9 +36,11 @@ export interface ExtendedSnapshotArtifacts {
  * Halstead maintainability metrics, SARIF v2.1.0 exports, and custom policy rules.
  */
 export class SnapshotStorage {
-  private readonly db: DatabaseSync;
+  public readonly db: DatabaseSync;
+  public readonly dbPath: string;
 
   constructor(dbPath: string = ':memory:') {
+    this.dbPath = dbPath;
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec('PRAGMA busy_timeout = 5000;');
@@ -48,13 +50,10 @@ export class SnapshotStorage {
     this.db.exec(readFileSync(sqlPath, 'utf8'));
   }
 
-  /** Executes all `.sql` migration files in `migrationsDir` in lexicographical order. */
+  /** Executes all pending `.sql` migration files tracked in `schema_migrations`. */
   public runMigrationsDir(migrationsDir: string): string[] {
-    const files = readdirSync(migrationsDir).filter((n) => n.endsWith('.sql')).sort();
-    for (const file of files) {
-      this.runMigration(join(migrationsDir, file));
-    }
-    return files;
+    const report = runAllMigrations(this.db, migrationsDir);
+    return [...report.skipped, ...report.applied].sort();
   }
 
   public hasTable(tableName: string): boolean {
