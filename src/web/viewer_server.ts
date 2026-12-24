@@ -24,13 +24,17 @@ import { parsePaginationParams } from '../validation/validator.ts';
 import { handleAnalysisRoutes } from './analysis_routes.ts';
 import { handleAuthRoutes } from './auth_routes.ts';
 import { handleBackupRoutes } from './backup_routes.ts';
+import { handleBatchRoutes } from './batch_routes.ts';
 import { handleCrudRoutes } from './crud_routes.ts';
 import { handleEasyExtendedRoutes } from './easy_extended_routes.ts';
 import { handleEasyRoutes } from './easy_routes.ts';
 import { handleForensicsRoutes } from './forensics_routes.ts';
+import { handleGitRoutes } from './git_routes.ts';
 import { handleIntakeRoutes } from './intake_routes.ts';
 import { handleJobRoutes } from './job_routes.ts';
+import { handleReportRoutes } from './report_routes.ts';
 import { handleScanResultRoutes } from './scan_result_routes.ts';
+import { ReportService } from '../report/report_service.ts';
 import { classifyRateLimitRoute, SlidingRateLimiter } from './rate_limiter.ts';
 import { applySecurityHeaders, getClientIp, handleCorsPreflight, isRequestHttps, parseAllowedOrigins } from './security_headers.ts';
 import { seedObservatoryDatabase } from './seed_demo.ts';
@@ -205,6 +209,7 @@ export function createObservatoryServer(options: ObservatoryServerOptions = {}):
   const backup = new BackupService(storage.db, storage.dbPath, backupsDir);
   const jobs = new JobRunner(storage.db, 2);
   const workspaces = new WorkspaceManager(join(repoRoot, 'data', 'workspaces'));
+  const reports = new ReportService(storage.db, join(repoRoot, 'data', 'reports'));
 
   const analyzer = new CodeGraphAnalyzer(storage);
   const pipeline = new MultiStageCompilerPipeline(storage);
@@ -300,6 +305,18 @@ export function createObservatoryServer(options: ObservatoryServerOptions = {}):
       }
 
       if (await handleAnalysisRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, workspaces, session, readJsonBody, sendJson, requestId })) {
+        return;
+      }
+
+      if (await handleGitRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, workspaces, jobs, session, readJsonBody, sendJson, requestId })) {
+        return;
+      }
+
+      if (await handleBatchRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, jobs, workspaces, session, readJsonBody, sendJson, requestId })) {
+        return;
+      }
+
+      if (await handleReportRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, reports, session, readJsonBody, sendJson, requestId })) {
         return;
       }
 

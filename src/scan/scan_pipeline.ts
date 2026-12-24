@@ -11,6 +11,8 @@ import { scanFileForRisks, type RiskFinding } from './risk_scanner.ts';
 import { scanFileForSecrets, type SecretFinding } from './secret_scanner.ts';
 import { buildScanSummary, type ScannedFileSummary } from './summary_builder.ts';
 import { runAnalysisPipeline } from '../analysis/analysis_pipeline.ts';
+import { hasGitDirectory } from '../git/git_runner.ts';
+import { collectGitHistory } from '../git/history_collector.ts';
 
 export interface RunScanPipelineOptions {
   db: DatabaseSync;
@@ -40,7 +42,7 @@ function loadWorkspaceIgnores(db: DatabaseSync): string[] {
   }
 }
 
-export function runScanPipeline(options: RunScanPipelineOptions): Record<string, unknown> {
+export async function runScanPipeline(options: RunScanPipelineOptions): Promise<Record<string, unknown>> {
   const { db, scanId, targetDir, ctx } = options;
   const startedAt = new Date().toISOString();
   db.prepare(`UPDATE scans SET status = 'running', started_at = ? WHERE id = ?`).run(startedAt, scanId);
@@ -243,6 +245,25 @@ export function runScanPipeline(options: RunScanPipelineOptions): Record<string,
     ctx,
   });
 
+  let gitResult: { collected: boolean; commitCount: number; authorCount: number; busFactor: number; momentum: string } | null = null;
+  if (hasGitDirectory(targetDir)) {
+    ctx.updateProgress({ stage: 'history', itemsDone: total, itemsTotal: total, percent: 96, message: 'Reading history...' });
+    try {
+      gitResult = await collectGitHistory({
+        db,
+        scanId,
+        repoDir: targetDir,
+        allowedRoot: targetDir,
+        onProgress: (pct, message) => {
+          ctx.updateProgress({ stage: 'history', percent: Math.min(99, Math.round(96 + pct * 0.03)), message });
+        },
+      });
+    } catch {
+      // Git history is best-effort; do not fail static analysis if git fails.
+      gitResult = null;
+    }
+  }
+
   return {
     scanId,
     totalFiles: fileSummaries.length,
@@ -254,6 +275,9 @@ export function runScanPipeline(options: RunScanPipelineOptions): Record<string,
     score: analysisResult.projectScore,
     cycleCount: analysisResult.cycleCount,
     actionCount: analysisResult.actionCount,
+    gitCollected: gitResult?.collected ?? false,
+    gitCommits: gitResult?.commitCount ?? 0,
+    busFactor: gitResult?.busFactor ?? 0,
   };
 }
 

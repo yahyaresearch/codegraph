@@ -127,6 +127,8 @@ export async function mount(container, { params }) {
                 .join('') || '<span class="small muted">Run a fresh scan to compute factor breakdowns.</span>'}
               <div class="flex gap-2 mt-2" style="flex-wrap:wrap;">
                 <a href="#/dependencies" class="btn btn-sm">${iconSvg('database', 'icon icon-sm')}<span>Dependencies</span></a>
+                <a href="#/git" class="btn btn-sm">${iconSvg('git-branch', 'icon icon-sm')}<span>Git Insights</span></a>
+                <a href="#/reports" class="btn btn-sm">${iconSvg('file-code', 'icon icon-sm')}<span>Reports</span></a>
                 <a href="#/compare" class="btn btn-sm">${iconSvg('sliders', 'icon icon-sm')}<span>Compare</span></a>
               </div>
             </div>
