@@ -152,8 +152,8 @@ export async function mount(container, { navigate }) {
           <p>Analyze local repositories, monitor complexity and cycles, and track engineering health completely offline.</p>
         </div>
         <div class="flex gap-3">
-          ${canScan ? `<button type="button" class="btn btn-hero" data-action="start-scan">${iconSvg('play', 'icon icon-sm')}<span>Start a scan</span></button>` : ''}
-          <a href="#/projects" class="btn" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);">View Projects</a>
+          ${canScan ? `<a href="#/scan/new" class="btn btn-hero">${iconSvg('play', 'icon icon-sm')}<span>Start a scan</span></a>` : ''}
+          <a href="#/scans" class="btn" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);">View Scans</a>
         </div>
       </div>
       <svg class="hero-wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true">

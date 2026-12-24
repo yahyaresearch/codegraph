@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { CodeGraphAnalyzer } from '../graph.ts';
 import { JobRunner } from '../jobs/job_runner.ts';
+import { WorkspaceManager } from '../intake/workspace_manager.ts';
 import { createLogger, type StructuredLogger } from '../logging/logger.ts';
 import { buildProjectHealthSummary } from '../metrics.ts';
 import { MultiStageCompilerPipeline } from '../pipeline/compiler_pipeline.ts';
@@ -20,13 +21,16 @@ import { SnapshotStorage } from '../storage.ts';
 import { BackupService } from '../storage/backup_service.ts';
 import type { ExtendedRuleSeverity, LayerBoundaryRule, RuleCategory, RuleEngineThresholds } from '../types.ts';
 import { parsePaginationParams } from '../validation/validator.ts';
+import { handleAnalysisRoutes } from './analysis_routes.ts';
 import { handleAuthRoutes } from './auth_routes.ts';
 import { handleBackupRoutes } from './backup_routes.ts';
 import { handleCrudRoutes } from './crud_routes.ts';
 import { handleEasyExtendedRoutes } from './easy_extended_routes.ts';
 import { handleEasyRoutes } from './easy_routes.ts';
 import { handleForensicsRoutes } from './forensics_routes.ts';
+import { handleIntakeRoutes } from './intake_routes.ts';
 import { handleJobRoutes } from './job_routes.ts';
+import { handleScanResultRoutes } from './scan_result_routes.ts';
 import { classifyRateLimitRoute, SlidingRateLimiter } from './rate_limiter.ts';
 import { applySecurityHeaders, getClientIp, handleCorsPreflight, isRequestHttps, parseAllowedOrigins } from './security_headers.ts';
 import { seedObservatoryDatabase } from './seed_demo.ts';
@@ -172,7 +176,7 @@ function resolveRoutePermission(pathname: string): RoutePermissionGroup {
   if (pathname.startsWith('/api/auth/users')) return 'users';
   if (pathname.startsWith('/api/settings') || pathname.startsWith('/api/rules')) return 'settings';
   if (pathname.startsWith('/api/jobs')) return 'jobs';
-  if (pathname.startsWith('/api/scan') || pathname.startsWith('/api/easy/scan-local') || pathname.startsWith('/api/easy/paste-check')) return 'scans';
+  if (pathname.startsWith('/api/scan') || pathname.startsWith('/api/intake') || pathname.startsWith('/api/easy/scan-local') || pathname.startsWith('/api/easy/paste-check')) return 'scans';
   if (pathname.startsWith('/api/crud/projects') || pathname.startsWith('/api/easy/repos')) return 'projects';
   return 'findings';
 }
@@ -200,6 +204,7 @@ export function createObservatoryServer(options: ObservatoryServerOptions = {}):
   const audit = new AuditService(storage.db);
   const backup = new BackupService(storage.db, storage.dbPath, backupsDir);
   const jobs = new JobRunner(storage.db, 2);
+  const workspaces = new WorkspaceManager(join(repoRoot, 'data', 'workspaces'));
 
   const analyzer = new CodeGraphAnalyzer(storage);
   const pipeline = new MultiStageCompilerPipeline(storage);
@@ -283,6 +288,18 @@ export function createObservatoryServer(options: ObservatoryServerOptions = {}):
       }
 
       if (await handleJobRoutes(req, res, method, pathname, parsedUrl, { jobs, session, sendJson, requestId })) {
+        return;
+      }
+
+      if (await handleIntakeRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, jobs, workspaces, audit, session, readJsonBody, sendJson, getIp: getClientIp, requestId })) {
+        return;
+      }
+
+      if (await handleScanResultRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, session, readJsonBody, sendJson, requestId })) {
+        return;
+      }
+
+      if (await handleAnalysisRoutes(req, res, method, pathname, parsedUrl, { db: storage.db, workspaces, session, readJsonBody, sendJson, requestId })) {
         return;
       }
 
